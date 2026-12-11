@@ -121,9 +121,50 @@ main{padding:14px 12px 34px;max-width:1180px;margin:0 auto}
   .cards{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- chat ---------- */
+.chipbtn{cursor:pointer;font-family:inherit;font-size:12px;color:#dff3ff;border-color:rgba(63,227,255,.4);background:rgba(63,227,255,.1)}
+.chipbtn:hover{border-color:var(--neon)}
+.chat-panel{display:flex;flex-direction:column;height:82vh;max-height:82vh;overflow:hidden;padding-bottom:0}
+.chat-panel .p-role{margin-bottom:8px}
+.chat-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px 10px}
+.cmsg{max-width:88%;border-radius:13px;padding:8px 11px;font-size:13.5px;line-height:1.55;
+  border:1px solid #1b2c44;background:#08111e}
+.cmsg.me{align-self:flex-start;background:linear-gradient(160deg,#0d2a3f,#0a1d2c);border-color:#1f4a6b}
+.cmsg.them{align-self:flex-end;background:#0a1220}
+.cmsg .who{font-size:10.5px;color:var(--neon);margin-bottom:3px}
+.cmsg .at{font-size:9.5px;color:#6f8099;margin-top:4px;direction:ltr;text-align:left}
+.cmsg .body{white-space:pre-wrap;word-break:break-word}
+.chat-status{font-size:11px;color:var(--muted);min-height:15px;padding:2px 2px 6px}
+.chat-form{display:flex;gap:8px;padding:9px 0 14px;border-top:1px solid var(--line);background:var(--panel)}
+.chat-form input{flex:1;background:#070f1b;border:1px solid #1d2f47;border-radius:11px;color:var(--txt);
+  font-family:inherit;font-size:14px;padding:10px 12px;outline:none}
+.chat-form input:focus{border-color:var(--neon)}
+.chat-form button{background:linear-gradient(145deg,#0d3b2c,#0a2a1f);border:1px solid #1f7a55;color:#c9ffe2;
+  font-family:inherit;font-size:14px;padding:0 18px;border-radius:11px;cursor:pointer}
+.chat-form button:disabled{opacity:.55;cursor:default}
+/* ---------- one-time link gate ---------- */
+#gate{display:none;position:fixed;inset:0;z-index:300;place-items:center;padding:24px;
+  background:radial-gradient(1100px 560px at 50% -12%,#0c1d35 0%,transparent 62%),var(--bg)}
+html.gate #gate{display:grid}
+html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
+.gate-card{max-width:420px;width:100%;text-align:center;background:linear-gradient(160deg,#0b1524,#070d18);
+  border:1px solid var(--line);border-radius:20px;padding:28px 20px}
+.gate-card .ico{font-size:34px;margin-bottom:10px}
+.gate-card h2{margin:0 0 8px;font-size:19px}
+.gate-card p{margin:0;color:var(--muted);font-size:13px;line-height:1.7}
 </style>
+<script>if(/[?&]k=/.test(location.search))document.documentElement.className+=" gate";</script>
 </head>
 <body>
+<div id="gate">
+  <div class="gate-card">
+    <div class="ico" id="gateIco">🔗</div>
+    <h2 id="gateTitle">بيتحقق من اللينك…</h2>
+    <p id="gateText">ثانية واحدة.</p>
+  </div>
+</div>
+
 <header class="topbar">
   <div class="brand">
     <div class="logo">🏢</div>
@@ -135,6 +176,7 @@ main{padding:14px 12px 34px;max-width:1180px;margin:0 auto}
   <div class="badges">
     <span class="chip live"><span class="dot"></span> مباشر</span>
     <span class="chip count" id="working">شغالين دلوقتي: —</span>
+    <button class="chip chipbtn" id="chatBtn" type="button">الشات</button>
     <a class="chip" href="admin.html" title="تعديل الحالة">تعديل</a>
   </div>
 </header>
@@ -458,5 +500,21 @@ main{padding:14px 12px 34px;max-width:1180px;margin:0 auto}
   setInterval(load, REFRESH);
 })();
 </script>
-</body>
+<div class="sheet" id="chatSheet" hidden>
+  <div class="backdrop" data-chat-close></div>
+  <div class="panel chat-panel" role="dialog" aria-modal="true" aria-labelledby="chatTitle">
+    <button class="x" data-chat-close aria-label="إغلاق">×</button>
+    <div class="p-head"><h2 id="chatTitle">شات الشركة</h2></div>
+    <p class="p-role">غرفة الفريق — الرسايل محفوظة على السيرفر</p>
+    <div class="chat-list" id="chatList"><div class="empty">بيحمّل الرسايل…</div></div>
+    <div class="chat-status" id="chatStatus"></div>
+    <form class="chat-form" id="chatForm">
+      <input id="chatInput" type="text" placeholder="اكتب رسالة…" autocomplete="off" maxlength="1000">
+      <button id="chatSend" type="submit">إرسال</button>
+    </form>
+  </div>
+</div>
+
+<script>
+
 </html>
