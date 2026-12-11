@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#05070f">
+<title>تعديل حالة المكتب</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#04070f;--panel:#0a1120;--line:#1a2740;--txt:#e9eefb;--muted:#8b9cb8;--work:#2bf07f;--neon:#3fe3ff}
+body{margin:0;background:radial-gradient(1100px 520px at 50% -12%,#0c1d35 0%,transparent 62%),var(--bg);
+ color:var(--txt);font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",system-ui,sans-serif;min-height:100vh}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+ padding:12px 14px;border-bottom:1px solid var(--line);background:rgba(5,9,18,.86);position:sticky;top:0;z-index:9}
+h1{font-size:17px;margin:0}
+a{color:var(--neon);text-decoration:none}
+main{max-width:760px;margin:0 auto;padding:16px 12px 40px}
+.card{background:linear-gradient(160deg,#0b1524,#070d18);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:5px}
+input,select,textarea{width:100%;background:#070f1b;border:1px solid #1d2f47;border-radius:10px;color:var(--txt);
+ font-family:inherit;font-size:14px;padding:9px 11px;outline:none}
+input:focus,select:focus{border-color:var(--neon)}
+.row{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:620px){.row{grid-template-columns:1.1fr 1.6fr}}
+.emp{border:1px solid #16263c;border-radius:14px;padding:12px;margin-bottom:10px;background:#08111e}
+.emp h3{margin:0 0 10px;font-size:14.5px;display:flex;align-items:center;gap:8px}
+.emp h3 small{color:var(--muted);font-weight:400;font-size:11px}
+.btn{display:inline-flex;align-items:center;gap:8px;background:#0f2b45;border:1px solid #245a7f;color:#dff3ff;
+ font-family:inherit;font-size:14px;padding:10px 16px;border-radius:11px;cursor:pointer}
+.btn:hover{border-color:var(--neon)}
+.btn.primary{background:linear-gradient(145deg,#0d3b2c,#0a2a1f);border-color:#1f7a55;color:#c9ffe2}
+.btn:disabled{opacity:.55;cursor:default}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.note{font-size:11.5px;color:var(--muted);line-height:1.7}
+.msg{margin-top:12px;font-size:13px;border-radius:11px;padding:10px 12px;display:none}
+.msg.ok{display:block;background:rgba(43,240,127,.1);border:1px solid rgba(43,240,127,.45);color:#b9ffd6}
+.msg.err{display:block;background:rgba(255,96,96,.1);border:1px solid rgba(255,96,96,.45);color:#ffc9c9}
+.mono{font-family:ui-monospace,Menlo,monospace;direction:ltr;text-align:left}
+</style>
+</head>
+<body>
+<header>
+  <h1>تعديل حالة المكتب</h1>
+  <a href="index.html">← رجوع للمكتب</a>
+</header>
+<main>
+  <div class="card">
+    <label for="token">GitHub token (بيتخزن في المتصفح بس)</label>
+    <input id="token" type="password" class="mono" placeholder="github_pat_..." autocomplete="off">
+    <p class="note">
+      اعمل توكن من <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained token</a>:
+      Repository access = Only select repositories → <span class="mono">office</span>، وPermissions → Contents = Read and write.
+      بعد كده الصفحة دي بتحفظ status.json في الريبو على طول، والصفحة بتتحدث لوحدها.
+    </p>
+    <div class="actions">
+      <button class="btn" id="saveToken">احفظ التوكن في المتصفح</button>
+      <button class="btn" id="clearToken">امسحه</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label for="company">اسم الشركة</label>
+    <input id="company" type="text">
+    <label for="tagline" style="margin-top:10px">السطر الصغير تحت الاسم</label>
+    <input id="tagline" type="text">
+  </div>
+
+  <div id="emps"></div>
+
+  <div class="card">
+    <div class="actions">
+      <button class="btn primary" id="publish">ارفع على GitHub</button>
+      <button class="btn" id="download">حمّل status.json</button>
+      <button class="btn" id="reload">اقرأ من الموقع من جديد</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </div>
+</main>
+
+<script>
+(function(){
+  var OWNER='mohamedsamirgallo', REPO='office', PATH='status.json', BRANCH='main';
+  var LABEL={working:'شغال', idle:'فاضي', waiting:'مستني رد'};
+  var MAP={'شغال':'working','فاضي':'idle','مستني رد':'waiting'};
+  var state={data:null};
+  var $=function(id){return document.getElementById(id)};
+
+  function norm(s){ s=String(s||'').trim(); return MAP[s]|| (LABEL[s]?s:'idle'); }
+  function msg(text,ok){ var m=$('msg'); m.className='msg '+(ok?'ok':'err'); m.textContent=text; }
+
+  function render(){
+    var d=state.data;
+    $('company').value=d.company||'';
+    $('tagline').value=d.tagline||'';
+    $('emps').innerHTML=(d.employees||[]).map(function(e,i){
+      var st=norm(e.status);
+      return '<div class="emp" data-i="'+i+'">'+
+        '<h3>'+e.name+' <small>'+(e.role||'')+'</small></h3>'+
+        '<div class="row">'+
+          '<div><label>الحالة</label><select data-f="status">'+
+            ['working','idle','waiting'].map(function(k){
+              return '<option value="'+k+'"'+(k===st?' selected':'')+'>'+LABEL[k]+'</option>';
+            }).join('')+
+          '</select></div>'+
+          '<div><label>بيعمل إيه دلوقتي</label><input type="text" data-f="task" value="'+
+            String(e.task||'').replace(/"/g,'&quot;')+'"></div>'+
+        '</div>'+
+        '<p class="note" style="margin:8px 0 0">آخر ٣ حاجات خلصها: '+
+          ((e.done&&e.done.length)?e.done.map(function(x){return (x.title||x)}).join(' · '):'مفيش')+
+        '</p>'+
+      '</div>';
+    }).join('');
+  }
+
+  function collect(){
+    var d=JSON.parse(JSON.stringify(state.data));
+    d.company=$('company').value.trim();
+    d.tagline=$('tagline').value.trim();
+    var now=new Date().toISOString();
+    d.updated_at=now;
+    Array.prototype.forEach.call($('emps').querySelectorAll('.emp'),function(box){
+      var i=+box.getAttribute('data-i'), e=d.employees[i];
+      e.status=box.querySelector('[data-f=status]').value;
+      e.task=box.querySelector('[data-f=task]').value.trim();
+      e.updated_at=now;
+    });
+    return d;
+  }
+
+  function b64(str){ return btoa(unescape(encodeURIComponent(str))); }
+
+  function load(){
+    return fetch('status.json?t='+Date.now(),{cache:'no-store'})
+      .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+      .then(function(j){ state.data=j; render(); msg('اتقرأ status.json من الموقع.',true); })
+      .catch(function(e){ msg('مش قادر يقرأ status.json: '+e.message,false); });
+  }
+
+  function publish(){
+    var token=$('token').value.trim();
+    if(!token){ msg('حط التوكن الأول.',false); return; }
+    var btn=$('publish'); btn.disabled=true;
+    var api='https://api.github.com/repos/'+OWNER+'/'+REPO+'/contents/'+PATH;
+    var headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json'};
+    var body=JSON.stringify(collect(),null,2)+'\n';
+    fetch(api+'?ref='+BRANCH,{headers:headers,cache:'no-store'})
+      .then(function(r){ if(r.status===404) return null; if(!r.ok) throw new Error('قراءة الملف: '+r.status); return r.json(); })
+      .then(function(cur){
+        return fetch(api,{method:'PUT',headers:headers,body:JSON.stringify({
+          message:'تحديث حالة المكتب',
+          content:b64(body),
+          branch:BRANCH,
+          sha:cur?cur.sha:undefined
+        })});
+      })
+      .then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error('الرفع: '+r.status+' '+t.slice(0,120)); });
+        msg('تم الرفع. الموقع هيتحدث خلال دقيقة تقريبًا.',true); })
+      .catch(function(e){ msg('فشل الرفع — '+e.message,false); })
+      .then(function(){ btn.disabled=false; });
+  }
+
+  $('saveToken').onclick=function(){
+    var t=$('token').value.trim();
+    if(!t){ msg('التوكن فاضي.',false); return; }
+    try{ localStorage.setItem('gh_office_token',t); msg('اتحفظ في المتصفح ده بس.',true); }
+    catch(e){ msg('المتصفح مش بيسمح بالتخزين.',false); }
+  };
+  $('clearToken').onclick=function(){ try{localStorage.removeItem('gh_office_token')}catch(e){} $('token').value=''; msg('اتمسح.',true); };
+  $('publish').onclick=publish;
+  $('download').onclick=function(){
+    var blob=new Blob([JSON.stringify(collect(),null,2)+'\n'],{type:'application/json'});
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download='status.json'; a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+    msg('اتحمّل status.json — ارفعه على GitHub من صفحة الريبو لو مش عايز تستخدم التوكن.',true);
+  };
+  $('reload').onclick=load;
+
+  try{ var t=localStorage.getItem('gh_office_token'); if(t) $('token').value=t; }catch(e){}
+  load();
+})();
+</script>
+</body>
+</html>
