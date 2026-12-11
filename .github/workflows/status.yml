@@ -1,0 +1,62 @@
+name: تحديث حالة المكتب
+
+# بيشتغل لوحده مع كل تعديل على status.txt أو status.json.
+# status.txt ⇒ status.json (الطريقة العادية)
+# status.json ⇒ status.txt (لو حد عدّل من admin.html)
+# مش محتاج أي توكن من عندك — بيستخدم توكن الريبو الداخلي.
+
+on:
+  push:
+    paths:
+      - status.txt
+      - status.json
+      - scripts/build-status.mjs
+      - .github/workflows/status.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: office-status
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: تنزيل الريبو
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: تجهيز Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: مزامنة status.txt و status.json
+        run: |
+          set -e
+          changed="$(git diff --name-only HEAD^ HEAD || true)"
+          echo "الملفات اللي اتغيرت: $changed"
+          if echo "$changed" | grep -qx 'status.txt'; then
+            node scripts/build-status.mjs
+          elif echo "$changed" | grep -qx 'status.json'; then
+            node scripts/build-status.mjs --from-json
+          else
+            node scripts/build-status.mjs
+          fi
+
+      - name: حفظ الملف المولّد في الريبو
+        run: |
+          set -e
+          git config user.name "office-bot"
+          git config user.email "office-bot@users.noreply.github.com"
+          git add status.txt status.json
+          if git diff --cached --quiet; then
+            echo "مفيش تغيير محتاج حفظ"
+          else
+            git commit -m "تحديث حالة المكتب"
+            git push
+          fi
