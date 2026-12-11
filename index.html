@@ -516,5 +516,182 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
 </div>
 
 <script>
+(function(){
+  var DB = "https://company-office-a9003-default-rtdb.europe-west1.firebasedatabase.app";
+  var chat = {msgs:{}, started:false, streaming:false};
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function clock(iso){
+    if(!iso) return '—';
+    var d = new Date(iso); if(isNaN(d)) return '—';
+    return d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});
+  }
+  function status(t){ var el=$('chatStatus'); if(el) el.textContent = t || ''; }
 
+  function renderChat(){
+    var box = $('chatList'); if(!box) return;
+    var ids = Object.keys(chat.msgs).filter(function(k){ return chat.msgs[k] && typeof chat.msgs[k]==='object'; }).sort();
+    if(!ids.length){ box.innerHTML = '<div class="empty">مفيش رسايل لسه. اكتب أول رسالة.</div>'; return; }
+    var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    box.innerHTML = ids.map(function(id){
+      var m = chat.msgs[id];
+      var mine = m.role === 'user';
+      return '<div class="cmsg '+(mine?'me':'them')+'">'+
+        '<div class="who">'+esc(m.author || '—')+'</div>'+
+        '<div class="body">'+esc(m.body || '')+'</div>'+
+        '<div class="at">'+clock(m.created_at)+'</div>'+
+      '</div>';
+    }).join('');
+    if(atBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  function handleEvent(raw){
+    var ev = 'message', data = '';
+    raw.split('\n').forEach(function(line){
+      if(line.indexOf('event:') === 0) ev = line.slice(6).trim();
+      else if(line.indexOf('data:') === 0) data += line.slice(5).trim();
+    });
+    if((ev !== 'put' && ev !== 'patch') || !data) return;
+    var payload;
+    try { payload = JSON.parse(data); } catch(e) { return; }
+    var path = payload.path || '/';
+    var seg = path.split('/').filter(Boolean);
+    if(ev === 'put'){
+      if(!seg.length){ chat.msgs = payload.data || {}; }
+      else if(seg.length === 1){
+        if(payload.data === null) delete chat.msgs[seg[0]];
+        else chat.msgs[seg[0]] = payload.data;
+      } else {
+        var cur = chat.msgs[seg[0]];
+        if(cur && typeof cur === 'object'){
+          cur[seg[1]] = payload.data;
+          if(payload.data === null) delete cur[seg[1]];
+        }
+      }
+    } else {
+      var tgt = seg.length ? chat.msgs[seg[0]] : chat.msgs;
+      if(tgt && typeof tgt === 'object'){
+        Object.keys(payload.data || {}).forEach(function(k){
+          if(payload.data[k] === null) delete tgt[k]; else tgt[k] = payload.data[k];
+        });
+      }
+    }
+    renderChat();
+  }
+
+  function listen(){
+    if(chat.streaming) return;
+    chat.streaming = true;
+    var url = DB + '/messages.json?orderBy="$key"&limitToLast=50';
+    fetch(url, {headers:{'Accept':'text/event-stream'}, cache:'no-store'})
+      .then(function(res){
+        if(!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+        var reader = res.body.getReader(), dec = new TextDecoder(), buf = '';
+        function pump(){
+          reader.read().then(function(r){
+            if(r.done){ chat.streaming = false; status('الاتصال وقف — بيعيد المحاولة…'); setTimeout(listen, 2000); return; }
+            buf += dec.decode(r.value, {stream:true});
+            var i;
+            while((i = buf.indexOf('\n\n')) >= 0){
+              var raw = buf.slice(0, i); buf = buf.slice(i + 2);
+              handleEvent(raw);
+            }
+            pump();
+          }).catch(function(){
+            chat.streaming = false; status('انقطع الاتصال — بيعيد المحاولة…'); setTimeout(listen, 3000);
+          });
+        }
+        status('');
+        pump();
+      })
+      .catch(function(e){
+        chat.streaming = false;
+        status('مش قادر يستقبل الرسايل (' + e.message + ') — بيعيد المحاولة…');
+        setTimeout(listen, 4000);
+      });
+  }
+
+  function start(){
+    if(chat.started) return;
+    chat.started = true;
+    status('بيكلّم السيرفر…');
+    fetch(DB + '/messages.json?orderBy="$key"&limitToLast=50', {cache:'no-store'})
+      .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function(d){ chat.msgs = d || {}; renderChat(); listen(); })
+      .catch(function(e){ status('مش قادر يقرا الرسايل (' + e.message + ')'); chat.started = false; });
+  }
+
+  function open(){
+    $('chatSheet').hidden = false;
+    document.body.style.overflow = 'hidden';
+    renderChat();
+    start();
+    setTimeout(function(){ var i = $('chatInput'); if(i) i.focus(); }, 60);
+  }
+  function close(){
+    $('chatSheet').hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  function send(ev){
+    if(ev) ev.preventDefault();
+    var inp = $('chatInput');
+    var text = (inp.value || '').trim();
+    if(!text) return;
+    var btn = $('chatSend');
+    btn.disabled = true;
+    fetch(DB + '/messages.json', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({author:'محمد', role:'user', body:text, created_at:new Date().toISOString()})
+    })
+      .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function(){ inp.value = ''; status(''); })
+      .catch(function(e){ status('الرسالة مبعتتش (' + e.message + ')'); })
+      .then(function(){ btn.disabled = false; inp.focus(); });
+  }
+
+  document.addEventListener('click', function(ev){
+    var t = ev.target;
+    if(t.closest && t.closest('#chatBtn')){ open(); return; }
+    if(t.closest && t.closest('[data-chat-close]')){ close(); }
+  });
+  document.addEventListener('keydown', function(ev){ if(ev.key === 'Escape') close(); });
+  document.addEventListener('submit', function(ev){ if(ev.target && ev.target.id === 'chatForm') send(ev); });
+
+  /* ---------- one-time link ---------- */
+  var params = new URLSearchParams(location.search);
+  var key = params.get('k');
+  if(key){
+    function gate(title, text, ico){
+      var t = $('gateTitle'), p = $('gateText'), i = $('gateIco');
+      if(t) t.textContent = title; if(p) p.textContent = text; if(i && ico) i.textContent = ico;
+    }
+    function alive(){ document.documentElement.className = document.documentElement.className.replace(/\s*gate\b/g, ''); }
+    function dead(){
+      gate('اللينك ده خلص', 'اللينك ده اتفتح قبل كده ومبقاش شغال. لو محتاج تشوف الصفحة، اطلب لينك جديد.', '🔒');
+    }
+    var url = DB + '/once/' + encodeURIComponent(key) + '.json';
+    fetch(url, {headers:{'X-Firebase-ETag':'true'}, cache:'no-store'})
+      .then(function(r){
+        if(!r.ok) throw new Error('HTTP ' + r.status);
+        var etag = r.headers.get('ETag');
+        return r.json().then(function(v){ return {v:v, etag:etag}; });
+      })
+      .then(function(res){
+        if(!res.v || res.v.used === true){ dead(); return null; }
+        var headers = {'Content-Type':'application/json'};
+        if(res.etag) headers['if-match'] = res.etag;
+        return fetch(url, {method:'PUT', headers:headers,
+          body: JSON.stringify({used:true, used_at:new Date().toISOString()})})
+          .then(function(r2){ if(r2.ok){ alive(); } else { dead(); } });
+      })
+      .catch(function(e){
+        gate('مش قادر يتحقق من اللينك', 'حاول تفتح اللينك تاني بعد شوية. (' + e.message + ')', '⚠️');
+      });
+  }
+})();
+</script>
+</body>
 </html>
