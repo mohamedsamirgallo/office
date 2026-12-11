@@ -36,6 +36,7 @@ input:focus,select:focus{border-color:var(--neon)}
 .msg.ok{display:block;background:rgba(43,240,127,.1);border:1px solid rgba(43,240,127,.45);color:#b9ffd6}
 .msg.err{display:block;background:rgba(255,96,96,.1);border:1px solid rgba(255,96,96,.45);color:#ffc9c9}
 .mono{font-family:ui-monospace,Menlo,monospace;direction:ltr;text-align:left}
+.mono{font-family:ui-monospace,Menlo,monospace;direction:ltr;text-align:left}
 </style>
 </head>
 <body>
@@ -66,6 +67,18 @@ input:focus,select:focus{border-color:var(--neon)}
   </div>
 
   <div id="emps"></div>
+
+  <div class="card">
+    <h3 style="margin:0 0 6px;font-size:14px">لينك مرة واحدة</h3>
+    <p class="note">بيولّد لينك بيموت بعد أول فتحة، عشان توريه لحد واحد بس. معاينة واتساب أو تليجرام مش بتحرق اللينك لأنها مش بتشغّل جافاسكريبت.</p>
+    <div class="actions"><button class="btn primary" id="onceBtn">اعمل لينك مرة واحدة</button></div>
+    <div class="msg" id="onceMsg"></div>
+    <div id="onceOut" style="display:none;margin-top:10px">
+      <label for="onceLink">اللينك</label>
+      <input id="onceLink" class="mono" readonly>
+      <div class="actions"><button class="btn" id="onceCopy">انسخ اللينك</button></div>
+    </div>
+  </div>
 
   <div class="card">
     <div class="actions">
@@ -175,6 +188,35 @@ input:focus,select:focus{border-color:var(--neon)}
     msg('اتحمّل status.json — ارفعه على GitHub من صفحة الريبو لو مش عايز تستخدم التوكن.',true);
   };
   $('reload').onclick=load;
+
+  var FB = "https://company-office-a9003-default-rtdb.europe-west1.firebasedatabase.app";
+  function onceMsg(text, ok){ var m=$('onceMsg'); m.className='msg '+(ok?'ok':'err'); m.textContent=text; }
+  function randKey(){
+    var a = new Uint8Array(9);
+    (window.crypto || window.msCrypto).getRandomValues(a);
+    var s = '';
+    for(var i=0;i<a.length;i++){ s += a[i].toString(36).padStart(2,'0'); }
+    return s;
+  }
+  $('onceBtn').onclick = function(){
+    var btn = this; btn.disabled = true;
+    var key = randKey();
+    fetch(FB + '/once/' + key + '.json', {method:'PUT', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({used:false, created_at:new Date().toISOString()})})
+      .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status);
+        $('onceLink').value = 'https://mohamedsamirgallo.github.io/office/?k=' + key;
+        $('onceOut').style.display = 'block';
+        onceMsg('اللينك جاهز — هيموت بعد أول فتحة.', true); })
+      .catch(function(e){ onceMsg('مش قادر أعمل اللينك — ' + e.message, false); })
+      .then(function(){ btn.disabled = false; });
+  };
+  $('onceCopy').onclick = function(){
+    var v = $('onceLink').value;
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(v).then(function(){ onceMsg('اتنسخ.', true); },
+        function(){ $('onceLink').select(); onceMsg('حدّد اللينك وانسخه يدوي.', false); });
+    } else { $('onceLink').select(); onceMsg('حدّد اللينك وانسخه يدوي.', false); }
+  };
 
   try{ var t=localStorage.getItem('gh_office_token'); if(t) $('token').value=t; }catch(e){}
   load();
