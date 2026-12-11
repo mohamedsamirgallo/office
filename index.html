@@ -79,6 +79,9 @@ main{padding:14px 12px 34px;max-width:1180px;margin:0 auto}
 .pill.working{color:#b9ffd6;border-color:rgba(43,240,127,.5);background:rgba(43,240,127,.1)}
 .pill.idle{color:#b6c2d4;border-color:#2a3a52;background:#0d1524}
 .pill.waiting{color:#ffdca8;border-color:rgba(255,176,32,.5);background:rgba(255,176,32,.1)}
+.eta{font-size:11.5px;color:#8b9cb8;font-variant-numeric:tabular-nums}
+.eta.live{color:#3fe3ff}
+.eta.due{color:#ffb020;font-weight:700}
 /* ---------- panel ---------- */
 .sheet{position:fixed;inset:0;z-index:40;display:grid;place-items:end center}
 .sheet[hidden]{display:none}
@@ -427,11 +430,34 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
         '<span class="pill '+st+'">'+LABELS[st]+'</span></span>'+
         '<span class="role">'+esc(e.role||'')+'</span>'+
         '<span class="task">'+esc(e.task||'مفيش مهمة مسجّلة')+'</span>'+
+        '<span class="eta" data-eta="'+esc(e.eta||'')+'"></span>'+
         '<span class="time">آخر تحديث: '+rel(e.updated_at||state.lastSync)+'</span>'+
       '</button>';
     }).join('');
 
     $('sync').textContent = 'آخر مزامنة: ' + clock(state.lastSync);
+    tickEtas();
+  }
+
+  /* ---------- عدّاد الوقت المتبقي ---------- */
+  function etaText(iso){
+    if(!iso) return '—';
+    var left = new Date(iso).getTime() - Date.now();
+    if(isNaN(left)) return '—';
+    if(left <= 0) return 'قرب يخلص';
+    var t = Math.floor(left/1000);
+    var h = Math.floor(t/3600), m = Math.floor((t%3600)/60), sec = t%60;
+    var pad = function(n){ return (n<10?'0':'') + n; };
+    return 'باقي ' + (h>0 ? h+':'+pad(m)+':'+pad(sec) : m+':'+pad(sec));
+  }
+  function tickEtas(){
+    var nodes = document.querySelectorAll('[data-eta]');
+    for(var i=0;i<nodes.length;i++){
+      var n = nodes[i], iso = n.getAttribute('data-eta');
+      var txt = etaText(iso);
+      if(n.textContent !== txt) n.textContent = txt;
+      n.className = 'eta' + (iso ? (new Date(iso).getTime() > Date.now() ? ' live' : ' due') : '');
+    }
   }
 
   function openPanel(id){
@@ -498,6 +524,7 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
 
   load();
   setInterval(load, REFRESH);
+  setInterval(tickEtas, 1000);
 })();
 </script>
 <div class="sheet" id="chatSheet" hidden>
