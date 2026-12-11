@@ -87,7 +87,7 @@
   .item .ds{display:block;color:var(--muted);font-size:13.5px;font-weight:400;margin-top:2px}
   .item .lead{flex:1;border-bottom:1px dotted rgba(255,255,255,.14);transform:translateY(-5px)}
   .item .pr{color:var(--gold);font-weight:800;white-space:nowrap;font-size:16.5px}
-  .pr small{font-weight:500;font-size:12px;color:var(--muted)}
+  .pr small{font-weight:500;font-size:12.5px;color:var(--muted)}
 
   /* gallery */
   .gallery{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -277,7 +277,7 @@ function render(){
         ${it.d?`<span class="ds">${it.d}</span>`:''}
       </div>
       <div class="lead"></div>
-      <div class="pr">${it.p} <small>ج.م</small></div>
+      <div class="pr">${it.p} <small>جنيه</small></div>
     </div>`).join('');
 }
 tabsEl.addEventListener('click', e=>{
@@ -302,4 +302,4 @@ render();
 }
 </script>
 </body>
-    </html>
+            </html>
