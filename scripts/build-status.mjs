@@ -25,18 +25,26 @@ function norm(v) {
   return STATUS[s] || STATUS[s.toLowerCase()] || 'idle';
 }
 
-const now = new Date().toISOString();
+const nowMs = Date.now();
+const now = new Date(nowMs).toISOString();
 const today = now.slice(0, 10);
 
 const HEADER = [
   '# حالة المكتب — الملف ده هو المصدر اللي بنعدّله بإيدينا.',
+  '# تعديل سريع: من الموبايل افتح الملف ده، غيّر الحالة أو المهمة أو الدقايق، واحفظ.',
   '# كل مرة تحفظ فيه، الـ Action بيولّد status.json ويدفعه للريبو لوحده.',
   '#',
-  '# شكل السطر:  id | الاسم | الدور | الحالة | المهمة',
+  '# شكل السطر:  id | الاسم | الدور | الحالة | الدقايق | المهمة',
   '# الحالة: working = شغال · idle = فاضي · waiting = مستني رد',
+  '# الدقايق = الوقت المتبقي بالدقايق من لحظة الحفظ (0 = مفيش عدّاد)',
   '# سطر بيبدأ بـ + = حاجة خلصت، وبيتسجل تحت القسم اللي قبله:  + العنوان | التاريخ',
   '',
 ];
+
+function toEta(status, minutes) {
+  if (status !== 'working' || !(minutes > 0)) return null;
+  return new Date(nowMs + minutes * 60000).toISOString();
+}
 
 /* ---------- status.txt ⇒ status.json ---------- */
 async function toJson() {
@@ -61,18 +69,32 @@ async function toJson() {
     }
 
     const parts = line.split('|').map((s) => s.trim());
-    if (parts.length < 4) {
+    if (parts.length < 5) {
       console.warn('سطر مش مفهوم ومتجاهل: ' + line);
       continue;
     }
-    const [id, name, role, status, ...rest] = parts;
+    const id = parts[0];
+    const name = parts[1];
+    const role = parts[2];
+    const status = norm(parts[3]);
+    let minutes = 0;
+    let task = '';
+    if (parts.length >= 6) {
+      minutes = parseInt(parts[4], 10) || 0;
+      task = parts.slice(5).join(' | ');
+    } else {
+      task = parts.slice(4).join(' | ');
+    }
     if (!id || !name) continue;
+
     employees.push({
       id,
       name,
       role,
-      status: norm(status),
-      task: rest.join(' | ').trim() || 'مفيش مهمة مسجّلة',
+      status,
+      minutes: minutes > 0 ? minutes : 0,
+      eta: toEta(status, minutes),
+      task: task.trim() || 'مفيش مهمة مسجّلة',
       updated_at: now,
       done: [],
     });
@@ -96,7 +118,8 @@ async function toJson() {
   const waiting = employees.filter((e) => e.status === 'waiting').length;
   console.log(
     'status.json اتكتب: ' + employees.length + ' قسم · شغال ' + working +
-    ' · مستني رد ' + waiting + ' · فاضي ' + (employees.length - working - waiting)
+    ' · مستني رد ' + waiting + ' · فاضي ' + (employees.length - working - waiting) +
+    ' · بعدّاد ' + employees.filter((e) => e.eta).length
   );
 }
 
@@ -109,8 +132,13 @@ async function toText() {
   lines.push('');
 
   for (const e of data.employees || []) {
+    let minutes = Number.isFinite(e.minutes) ? e.minutes : 0;
+    if (!minutes && e.eta) {
+      const left = Math.round((new Date(e.eta).getTime() - nowMs) / 60000);
+      minutes = left > 0 ? left : 0;
+    }
     lines.push(
-      [e.id, e.name, e.role || '', norm(e.status), e.task || 'مفيش مهمة مسجّلة'].join(' | ')
+      [e.id, e.name, e.role || '', norm(e.status), minutes, e.task || 'مفيش مهمة مسجّلة'].join(' | ')
     );
     for (const d of e.done || []) {
       const title = typeof d === 'string' ? d : d.title || '';
