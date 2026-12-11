@@ -153,31 +153,6 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
 .gate-card .ico{font-size:34px;margin-bottom:10px}
 .gate-card h2{margin:0 0 8px;font-size:19px}
 .gate-card p{margin:0;color:var(--muted);font-size:13px;line-height:1.7}
-/* ---------- 3d scene ---------- */
-.scene3d{position:relative;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;
-  background:radial-gradient(120% 95% at 50% 0%,#0d1b2e 0%,#060b16 58%,#04070e 100%);
-  box-shadow:0 26px 60px -34px #000,inset 0 0 90px rgba(10,40,70,.45);
-  height:calc(100dvh - 208px);min-height:400px;max-height:860px;touch-action:none;cursor:grab;
-  -webkit-tap-highlight-color:transparent}
-.scene3d.dragging{cursor:grabbing}
-.scene3d canvas{display:block;width:100%;height:100%}
-.scene3d .labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.scene3d .hint{position:absolute;inset-inline-end:10px;bottom:9px;font-size:10.5px;color:#7c93ae;
-  background:rgba(5,10,18,.74);border:1px solid #16263c;border-radius:8px;padding:3px 8px;
-  pointer-events:none;transition:opacity .5s}
-.scene3d .hint.hide{opacity:0}
-.desk-label{cursor:pointer}
-@media(max-width:480px){.label{padding:1px 4px;border-radius:7px}.label .n{font-size:9px;gap:3px}.label .st{width:4px;height:4px}}
-@media(max-width:759px){
-  .scene3d{height:calc(100dvh - 236px);min-height:420px}
-}
-
-@media(min-width:760px){
-  .sheet.desk{place-items:stretch end}
-  .sheet.desk .panel{width:404px;max-width:46vw;height:100%;max-height:100%;
-    border-radius:20px 0 0 20px;padding:22px 20px 26px;animation:slide .22s ease-out}
-  @keyframes slide{from{transform:translateX(26px);opacity:.4}to{transform:none;opacity:1}}
-}
 </style>
 <script>if(/[?&]k=/.test(location.search))document.documentElement.className+=" gate";</script>
 </head>
@@ -206,17 +181,16 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
   </div>
 </header>
 
-
 <main>
   <div class="banner" id="banner" hidden></div>
 
-  <section class="scene3d" id="sceneWrap">
-    <canvas id="c" aria-label="أوفيس الشركة ثلاثي الأبعاد"></canvas>
+  <section class="scene" id="sceneWrap">
+    <svg id="scene" viewBox="0 0 600 420" preserveAspectRatio="xMidYMid meet" role="img" aria-label="مكتب الشركة"></svg>
     <div class="labels" id="labels"></div>
-    <div class="hint" id="hint">اسحب تلف حوالين الأوفيس · سكرول أو بينش تقرّب · دوس على مكتب</div>
   </section>
 
-  <div class="loading" id="loading">بيحمّل الأوفيس…</div>
+  <div class="loading" id="loading">بيحمّل حالة المكتب…</div>
+  <section class="cards" id="cards" aria-live="polite"></section>
 
   <div class="foot">
     <span id="sync">آخر مزامنة: —</span>
@@ -224,7 +198,7 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
   </div>
 </main>
 
-<div class="sheet desk" id="sheet" hidden>
+<div class="sheet" id="sheet" hidden>
   <div class="backdrop" data-close></div>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="pName">
     <button class="x" data-close aria-label="إغلاق">×</button>
@@ -232,81 +206,276 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
   </div>
 </div>
 
-<script type="module">
-/* ================= 3D office ================= */
+<script>
 (function(){
   var REFRESH = 30000;
   var COLOR = {manager:'#ffd166',sales:'#4fe0ff',design:'#ff5cc8',dev:'#2bf07f',video:'#b78bff',content:'#ffa03c',accounts:'#57c7ff',marketing:'#ff5f6d',support:'#00d1b2',review:'#9bd45f'};
-  var SPOT = {manager:[-5.4,-2.7],sales:[-2.7,-2.7],design:[0,-2.7],dev:[2.7,-2.7],video:[5.4,-2.7],
-              content:[-5.4,1.7],accounts:[-2.7,1.7],marketing:[0,1.7],support:[2.7,1.7],review:[5.4,1.7]};
+  var LAYOUT = {manager:[3.75,1.15],sales:[1.05,1.15],design:[6.45,1.15],dev:[2.35,3.20],content:[5.15,3.20],video:[1.05,5.25],accounts:[6.45,5.25],marketing:[1.05,7.30],support:[3.75,7.30],review:[6.45,7.30]};
+  var ROOM = {w:7.30,d:8.05,wall:2.00};
+  var S=100, COS=0.866, SIN=0.5;
   var LABELS = {working:'شغال', idle:'فاضي', waiting:'مستني رد'};
   var MAP = {'working':'working','busy':'working','شغال':'working','فاضي':'idle','idle':'idle','free':'idle',
              'مستني رد':'waiting','waiting':'waiting','مستني':'waiting'};
-  var FALLBACK = [
-    {id:'manager',name:'المدير',role:'مدير المكتب'},{id:'sales',name:'المبيعات',role:'بيع وكتابة أسعار'},
-    {id:'design',name:'التصميم',role:'هوية وإعلانات'},{id:'dev',name:'البرمجة',role:'تطبيقات ومواقع'},
-    {id:'video',name:'الفيديو',role:'مونتاج وموشن'},{id:'content',name:'المحتوى',role:'كتابة ونصوص'},
-    {id:'accounts',name:'الحساب',role:'حسابات وفواتير'},{id:'marketing',name:'التسويق',role:'إعلانات وإدارة صفحات'},
-    {id:'support',name:'خدمة العملاء',role:'رد ومتابعة بعد البيع'},{id:'review',name:'المراجعة',role:'مراجعة شغل الأقسام'}
-  ];
-  var state = {data:null, open:null, lastSync:null, hover:null};
+  var state = {data:null, err:null, open:null, lastSync:null};
+
   var $ = function(id){ return document.getElementById(id); };
   var esc = function(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
-  function stOf(e){ var raw = String((e&&e.status)||'').trim(); return MAP[raw] || MAP[raw.toLowerCase()] || 'idle'; }
-  function colorOf(id){ return COLOR[id] || '#3fe3ff'; }
-  function clock(iso){ var d=new Date(iso); if(isNaN(d)) return '—';
-    try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn',{hour:'2-digit',minute:'2-digit'}).format(d); }
-    catch(e){ return d.toISOString().slice(11,16); } }
-  function day(iso){ var d=new Date(iso); if(isNaN(d)) return '';
-    try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn',{day:'numeric',month:'long'}).format(d); }
-    catch(e){ return d.toISOString().slice(0,10); } }
-  function rel(iso){ var d=new Date(iso); if(isNaN(d)) return '—';
-    var s=(Date.now()-d.getTime())/1000;
-    if(s<90) return 'دلوقتي'; if(s<3600) return 'من '+Math.round(s/60)+' دقيقة';
-    if(s<86400) return 'من '+Math.round(s/3600)+' ساعة'; return 'من '+Math.round(s/86400)+' يوم'; }
-  function emps(){ return ((state.data && state.data.employees) || []).filter(function(e){ return e && e.id; }); }
-  function findEmp(id){ var l=emps(); for(var i=0;i<l.length;i++){ if(l[i].id===id) return l[i]; } return null; }
 
-  /* ---------- panel ---------- */
+  /* ---------- helpers ---------- */
+  function stOf(e){
+    var raw = String(e.status||'').trim();
+    return MAP[raw] || MAP[raw.toLowerCase()] || 'idle';
+  }
+  function colorOf(id){ return COLOR[id] || '#3fe3ff'; }
+  function rgba(hex,a){
+    var h = hex.replace('#','');
+    if(h.length===3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+    var n = parseInt(h,16);
+    return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')';
+  }
+  function clock(iso){
+    var d = new Date(iso); if(isNaN(d)) return '—';
+    try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn',{hour:'2-digit',minute:'2-digit'}).format(d); }
+    catch(e){ return d.toISOString().slice(11,16); }
+  }
+  function day(iso){
+    var d = new Date(iso); if(isNaN(d)) return '';
+    try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn',{day:'numeric',month:'long'}).format(d); }
+    catch(e){ return d.toISOString().slice(0,10); }
+  }
+  function rel(iso){
+    var d = new Date(iso); if(isNaN(d)) return '—';
+    var s = (Date.now()-d.getTime())/1000;
+    if(s < 90) return 'دلوقتي';
+    if(s < 3600) return 'من ' + Math.round(s/60) + ' دقيقة';
+    if(s < 86400) return 'من ' + Math.round(s/3600) + ' ساعة';
+    return 'من ' + Math.round(s/86400) + ' يوم';
+  }
+
+  /* ---------- isometric scene ---------- */
+  var PTS = [];
+  function P(x,y,z){ return [ (x-y)*COS*S, (x+y)*SIN*S - (z||0)*S ]; }
+  function track(list){ for(var i=0;i<list.length;i++) PTS.push(list[i]); }
+  function f1(n){ return (Math.round(n*10)/10).toString(); }
+  function quad(ps, fill, extra){
+    track(ps);
+    return '<polygon points="' + ps.map(function(p){ return f1(p[0])+','+f1(p[1]); }).join(' ') +
+           '" fill="' + fill + '" ' + (extra||'') + '/>';
+  }
+  function seg(a,b,stroke,w){ track([a,b]);
+    return '<line x1="'+f1(a[0])+'" y1="'+f1(a[1])+'" x2="'+f1(b[0])+'" y2="'+f1(b[1])+'" stroke="'+stroke+'" stroke-width="'+(w||1)+'"/>';
+  }
+  function box3(x,y,z,w,d,h,cTop,cRight,cLeft,extraTop){
+    var x1=x+w, y1=y+d, z1=z+h, s='';
+    s += quad([P(x1,y,z),P(x1,y1,z),P(x1,y1,z1),P(x1,y,z1)], cRight);
+    s += quad([P(x,y1,z),P(x1,y1,z),P(x1,y1,z1),P(x,y1,z1)], cLeft);
+    s += quad([P(x,y,z1),P(x1,y,z1),P(x1,y1,z1),P(x,y1,z1)], cTop, extraTop);
+    return s;
+  }
+
+  function deskSVG(emp){
+    var pos = LAYOUT[emp.id] || [3.4,3.4];
+    var gx = pos[0], gy = pos[1], col = colorOf(emp.id), st = stOf(emp);
+    var w = 1.36, d = 0.84, h = 0.40;
+    var x0 = gx-w/2, x1 = gx+w/2, y0 = gy-d/2, y1 = gy+d/2;
+    var c = P(gx,gy,0), s = '';
+
+    if(st === 'working'){
+      s += '<ellipse cx="'+f1(c[0])+'" cy="'+f1(c[1])+'" rx="'+f1(w*S*0.78)+'" ry="'+f1(d*S*0.46)+
+           '" fill="'+col+'" opacity="0.16" filter="url(#soft)"/>';
+    } else if(st === 'waiting'){
+      s += '<ellipse cx="'+f1(c[0])+'" cy="'+f1(c[1])+'" rx="'+f1(w*S*0.6)+'" ry="'+f1(d*S*0.34)+
+           '" fill="#ffb020" opacity="0.10" filter="url(#soft)"/>';
+    }
+    s += '<ellipse cx="'+f1(c[0])+'" cy="'+f1(c[1])+'" rx="'+f1(w*S*0.62)+'" ry="'+f1(d*S*0.32)+
+         '" fill="#000" opacity="0.55" filter="url(#soft)"/>';
+
+    /* chair behind the desk (viewer side) */
+    s += box3(gx-0.24, y1+0.14, 0, 0.48, 0.40, 0.26, '#16273c', '#0f1c2d', '#0b1523');
+    s += box3(gx-0.24, y1+0.46, 0.26, 0.48, 0.09, 0.30, '#1a2d44', '#101d2e', '#0b1523');
+
+    /* legs */
+    var lz = 0.32;
+    [[x0+0.06,y0+0.05],[x1-0.15,y0+0.05],[x0+0.06,y1-0.14],[x1-0.15,y1-0.14]].forEach(function(l){
+      s += box3(l[0], l[1], 0, 0.09, 0.09, lz, '#182c44','#0f1c2d','#0a1421');
+    });
+
+    /* desk slab */
+    s += box3(x0, y0, lz, w, d, 0.10, 'url(#deskG)', '#132339', '#0c1626',
+              'stroke="'+rgba(col,0.6)+'" stroke-width="1.2"');
+    /* keyboard + notebook */
+    s += quad([P(gx-0.32,y1-0.31,h+0.004),P(gx+0.32,y1-0.31,h+0.004),P(gx+0.32,y1-0.13,h+0.004),P(gx-0.32,y1-0.13,h+0.004)], '#1a2c44');
+    s += quad([P(x0+0.09,y1-0.36,h+0.004),P(x0+0.31,y1-0.36,h+0.004),P(x0+0.31,y1-0.22,h+0.004),P(x0+0.09,y1-0.22,h+0.004)], rgba(col,0.35));
+
+    /* monitor */
+    var mw = 0.62, my = y0+0.15, zb = h+0.09, zt = h+0.52;
+    s += box3(gx-0.09, my+0.04, h, 0.18, 0.12, 0.12, '#132238', '#0d1828', '#0a1420');
+    s += quad([P(gx-mw/2-0.10,my-0.02,zb-0.10),P(gx+mw/2+0.10,my-0.02,zb-0.10),P(gx+mw/2+0.10,my-0.02,zt+0.10),P(gx-mw/2-0.10,my-0.02,zt+0.10)],
+              col, 'opacity="0.22" filter="url(#soft)"');
+    s += quad([P(gx-mw/2-0.045,my,zb-0.045),P(gx+mw/2+0.045,my,zb-0.045),P(gx+mw/2+0.045,my,zt+0.045),P(gx-mw/2-0.045,my,zt+0.045)],
+              '#0b1524', 'stroke="'+rgba(col,0.5)+'" stroke-width="1"');
+    s += quad([P(gx-mw/2,my-0.004,zb),P(gx+mw/2,my-0.004,zb),P(gx+mw/2,my-0.004,zt),P(gx-mw/2,my-0.004,zt)],
+              col, 'opacity="0.9" filter="url(#glow)"');
+
+    /* status light on the desk edge */
+    var lt = P(gx, gy, 1.52), lb = P(gx, gy, h+0.06);
+    s += seg(lt, lb, rgba(col,0.35), 1);
+    var led = P(gx, y1-0.06, h+0.02);
+    var ledCol = st==='working' ? '#2bf07f' : (st==='waiting' ? '#ffb020' : '#7d8ba4');
+    s += '<circle cx="'+f1(led[0])+'" cy="'+f1(led[1])+'" r="4" fill="'+ledCol+'" filter="url(#glow)"/>';
+    return s;
+  }
+
+  function buildScene(emps){
+    PTS = [];
+    var g = '';
+    /* floor */
+    var floor = [P(0,0,0),P(ROOM.w,0,0),P(ROOM.w,ROOM.d,0),P(0,ROOM.d,0)];
+    g += quad(floor,'url(#floorG)');
+    for(var x=1;x<ROOM.w;x++){ g += seg(P(x,0,0),P(x,ROOM.d,0),'rgba(63,227,255,0.13)',1); }
+    for(var y=1;y<ROOM.d;y++){ g += seg(P(0,y,0),P(ROOM.w,y,0),'rgba(63,227,255,0.13)',1); }
+    g += quad(floor,'none','stroke="rgba(63,227,255,0.30)" stroke-width="1.5"');
+
+    /* walls */
+    g += quad([P(0,0,0),P(0,ROOM.d,0),P(0,ROOM.d,ROOM.wall),P(0,0,ROOM.wall)],'url(#wallB)');
+    g += quad([P(0,0,0),P(ROOM.w,0,0),P(ROOM.w,0,ROOM.wall),P(0,0,ROOM.wall)],'url(#wallA)');
+    g += seg(P(0,0,ROOM.wall),P(ROOM.w,0,ROOM.wall),'rgba(63,227,255,0.45)',2);
+    g += seg(P(0,0,ROOM.wall),P(0,ROOM.d,ROOM.wall),'rgba(63,227,255,0.45)',2);
+    /* wall panels */
+    g += quad([P(2.55,0,1.10),P(3.95,0,1.10),P(3.95,0,1.72),P(2.55,0,1.72)],'#57c7ff','opacity="0.5" filter="url(#glow)"');
+    g += quad([P(4.45,0,1.18),P(5.55,0,1.18),P(5.55,0,1.62),P(4.45,0,1.62)],'#2bf07f','opacity="0.42" filter="url(#glow)"');
+    g += quad([P(0.55,0,1.22),P(1.95,0,1.22),P(1.95,0,1.48),P(0.55,0,1.48)],'#ffd166','opacity="0.32" filter="url(#glow)"');
+    g += quad([P(0,3.2,1.05),P(0,4.6,1.05),P(0,4.6,1.50),P(0,3.2,1.50)],'#b78bff','opacity="0.32" filter="url(#glow)"');
+    g += quad([P(0,5.9,1.10),P(0,7.2,1.10),P(0,7.2,1.45),P(0,5.9,1.45)],'#00d1b2','opacity="0.26" filter="url(#glow)"');
+
+    var order = emps.slice().sort(function(a,b){
+      var A = LAYOUT[a.id]||[0,0], B = LAYOUT[b.id]||[0,0];
+      return (A[0]+A[1]) - (B[0]+B[1]);
+    });
+    order.forEach(function(e){ g += deskSVG(e); });
+
+    var minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+    PTS.forEach(function(p){
+      if(p[0]<minX)minX=p[0]; if(p[0]>maxX)maxX=p[0];
+      if(p[1]<minY)minY=p[1]; if(p[1]>maxY)maxY=p[1];
+    });
+    var pad = 34, vb = {x:minX-pad, y:minY-pad, w:(maxX-minX)+pad*2, h:(maxY-minY)+pad*2};
+    return {body:g, vb:vb};
+  }
+
+  var DEFS = '<defs>' +
+    '<linearGradient id="floorG" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#0e1e31"/><stop offset="1" stop-color="#060d17"/></linearGradient>' +
+    '<linearGradient id="wallA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f2438"/><stop offset="1" stop-color="#060d17"/></linearGradient>' +
+    '<linearGradient id="wallB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1a2b"/><stop offset="1" stop-color="#050b13"/></linearGradient>' +
+    '<linearGradient id="deskG" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#1d3959"/><stop offset="1" stop-color="#0d1b2c"/></linearGradient>' +
+    '<filter id="soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>' +
+    '<filter id="glow" x="-90%" y="-90%" width="280%" height="280%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+    '</defs>';
+
+  function emps(){ return ((state.data && state.data.employees) || []).filter(function(e){ return e && e.id; }); }
+  function findEmp(id){
+    var list = emps();
+    for(var i=0;i<list.length;i++){ if(list[i].id===id) return list[i]; }
+    return null;
+  }
+
+  function render(){
+    var list = emps();
+    if(!list.length) return;
+    var d = state.data;
+
+    $('company').textContent = d.company || 'مكتب الشركة';
+    $('tagline').textContent = d.tagline || '';
+    document.title = (d.company || 'مكتب الشركة') + ' — مباشر';
+
+    var working = list.filter(function(e){ return stOf(e)==='working'; }).length;
+    $('working').textContent = 'شغالين دلوقتي: ' + working;
+
+    var scene = buildScene(list), vb = scene.vb;
+    var anchors = list.map(function(e){
+      var pos = LAYOUT[e.id] || [3.4,3.4];
+      return P(pos[0], pos[1], 1.62);
+    });
+    if(window.innerWidth < 720){
+      var topY = Math.min.apply(null, anchors.map(function(a){ return a[1]; })) - 78;
+      var bottomY = vb.y + vb.h - 6;
+      vb = {x:vb.x, y:topY, w:vb.w, h:bottomY-topY};
+    }
+    var svg = $('scene');
+    svg.setAttribute('viewBox', vb.x.toFixed(0)+' '+vb.y.toFixed(0)+' '+vb.w.toFixed(0)+' '+vb.h.toFixed(0));
+    svg.innerHTML = DEFS + scene.body;
+    $('sceneWrap').style.aspectRatio = vb.w.toFixed(0) + ' / ' + vb.h.toFixed(0);
+
+    var labels = '';
+    list.forEach(function(e, i){
+      var a = anchors[i];
+      var left = (a[0]-vb.x)/vb.w*100, top = (a[1]-vb.y)/vb.h*100;
+      var st = stOf(e);
+      labels += '<button class="label" data-id="'+esc(e.id)+'" style="left:'+left.toFixed(2)+'%;top:'+top.toFixed(2)+
+        '%" aria-label="'+esc(e.name)+' — '+LABELS[st]+'">'+
+        '<span class="n"><i class="st '+st+'"></i>'+esc(e.name)+'</span>'+
+        '<span class="r">'+esc(e.role||'')+'</span></button>';
+    });
+    $('labels').innerHTML = labels;
+
+    $('cards').innerHTML = list.map(function(e){
+      var st = stOf(e);
+      return '<button class="card" data-id="'+esc(e.id)+'">'+
+        '<span class="stripe" style="background:'+colorOf(e.id)+'"></span>'+
+        '<span class="top"><span class="name">'+esc(e.name)+'</span>'+
+        '<span class="pill '+st+'">'+LABELS[st]+'</span></span>'+
+        '<span class="role">'+esc(e.role||'')+'</span>'+
+        '<span class="task">'+esc(e.task||'مفيش مهمة مسجّلة')+'</span>'+
+        '<span class="time">آخر تحديث: '+rel(e.updated_at||state.lastSync)+'</span>'+
+      '</button>';
+    }).join('');
+
+    $('sync').textContent = 'آخر مزامنة: ' + clock(state.lastSync);
+  }
+
   function openPanel(id){
-    var e = findEmp(id); if(!e) return;
+    var e = findEmp(id);
+    if(!e) return;
     state.open = id;
-    var st = stOf(e), done = (e.done || []).slice(0,3);
-    $('panelBody').innerHTML =
-      '<div class="p-head"><h2 id="pName">'+esc(e.name)+'</h2>'+
+    var st = stOf(e);
+    var done = (e.done || []).slice(0,3);
+    var html = '<div class="p-head"><h2 id="pName">'+esc(e.name)+'</h2>'+
       '<span class="pill '+st+'">'+LABELS[st]+'</span></div>'+
       '<p class="p-role">'+esc(e.role||'')+(e.dept ? ' · '+esc(e.dept) : '')+'</p>'+
       '<div class="now"><div class="k">بيعمل إيه دلوقتي</div><div class="v">'+esc(e.task||'مفيش مهمة مسجّلة')+'</div></div>'+
       '<div class="meta"><span>آخر تحديث: '+clock(e.updated_at||state.lastSync)+' ('+rel(e.updated_at||state.lastSync)+')</span></div>'+
       '<h3>آخر ٣ حاجات خلصها</h3>'+
-      (done.length ? '<ul class="done">'+done.map(function(it){
-          var title = typeof it === 'string' ? it : (it.title || it.task || '');
-          var at = typeof it === 'string' ? '' : (it.at || '');
-          return '<li><span class="tick">✓</span><span>'+esc(title)+'</span>'+(at ? '<span class="d">'+day(at)+'</span>' : '')+'</li>';
-        }).join('')+'</ul>'
+      (done.length
+        ? '<ul class="done">'+done.map(function(it){
+            var title = typeof it === 'string' ? it : (it.title || it.task || '');
+            var at = typeof it === 'string' ? '' : (it.at || '');
+            return '<li><span class="tick">✓</span><span>'+esc(title)+'</span>'+
+              (at ? '<span class="d">'+day(at)+'</span>' : '')+'</li>';
+          }).join('')+'</ul>'
         : '<div class="empty">مفيش حاجات متسجّلة لسه.</div>');
+    $('panelBody').innerHTML = html;
     $('sheet').hidden = false;
     document.body.style.overflow = 'hidden';
   }
-  function closePanel(){ state.open = null; $('sheet').hidden = true; document.body.style.overflow = ''; }
-  document.addEventListener('click', function(ev){
-    var t = ev.target;
-    if(t.closest && t.closest('[data-close]')){ closePanel(); return; }
-    var lb = t.closest && t.closest('.desk-label');
-    if(lb){ openPanel(lb.getAttribute('data-id')); }
-  });
-  document.addEventListener('keydown', function(ev){ if(ev.key === 'Escape') closePanel(); });
 
-  /* ---------- status.json ---------- */
+  function closePanel(){
+    state.open = null;
+    $('sheet').hidden = true;
+    document.body.style.overflow = '';
+  }
+
   function load(){
     fetch('status.json?t=' + Date.now(), {cache:'no-store'})
       .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(json){
         if(!json || !json.employees || !json.employees.length) throw new Error('status.json مفيهوش موظفين');
-        state.data = json; state.lastSync = new Date().toISOString();
-        $('banner').hidden = true; $('loading').style.display = 'none';
-        render(); if(state.open) openPanel(state.open);
+        state.data = json;
+        state.lastSync = new Date().toISOString();
+        $('banner').hidden = true;
+        $('loading').style.display = 'none';
+        render();
+        if(state.open) openPanel(state.open);
       })
       .catch(function(err){
         $('banner').hidden = false;
@@ -316,290 +485,21 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
       });
   }
 
-  /* ---------- three ---------- */
-  var CDN = ['https://unpkg.com/three@0.160.0/build/three.module.min.js',
-             'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js'];
-  function loadThree(i){
-    return import(CDN[i]).catch(function(err){
-      if(i + 1 < CDN.length) return loadThree(i + 1);
-      throw err;
-    });
-  }
-
-  var THREE, renderer, scene, camera, wrap, desks = [], ray, pointer = new THREE_VEC();
-  function THREE_VEC(){ this.x = 0; this.y = 0; }
-  var cam = {theta:0, phi:0.8, radius:15.6, zoom:1, fit:15.6, target:null};
-
-  function boot(T){
-    THREE = T;
-    wrap = $('sceneWrap');
-    var canvas = $('c');
-    try {
-      renderer = new THREE.WebGLRenderer({canvas:canvas, antialias:true, alpha:true, powerPreference:'high-performance'});
-    } catch(e){
-      $('loading').textContent = 'المتصفح مش قادر يشغل 3D.'; return;
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x000000, 0);
-    scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x05090f, 30, 52);
-    camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
-    cam.target = new THREE.Vector3(0, 1.0, -0.45);
-    ray = new THREE.Raycaster();
-
-    buildRoom();
-    buildDesks();
-    applyCamera();
-    bindControls(canvas);
-    resize();
-    if(camera.aspect < 0.85){ cam.phi = 0.96; applyCamera(); }
-    new ResizeObserver(resize).observe(wrap);
-    renderer.setAnimationLoop(tick);
-  }
-
-  var BOX, matFloor, matWall, matDesk, matDark, matChair, matGlowWarm;
-  function box(mat, w, h, d, x, y, z, parent){
-    var m = new THREE.Mesh(BOX, mat);
-    m.scale.set(w, h, d); m.position.set(x, y, z);
-    (parent || scene).add(m); return m;
-  }
-
-  function buildRoom(){
-    BOX = new THREE.BoxGeometry(1, 1, 1);
-    matFloor = new THREE.MeshStandardMaterial({color:0x0d1d31, roughness:0.9, metalness:0.1});
-    matWall  = new THREE.MeshStandardMaterial({color:0x102438, roughness:0.95, metalness:0.05});
-    matDesk  = new THREE.MeshStandardMaterial({color:0x2b4a69, roughness:0.5, metalness:0.3});
-    matDark  = new THREE.MeshStandardMaterial({color:0x1a2c42, roughness:0.8, metalness:0.2});
-    matChair = new THREE.MeshStandardMaterial({color:0x2a4460, roughness:0.8, metalness:0.2});
-
-    var hemi = new THREE.HemisphereLight(0xaed3ff, 0x0d1a28, 1.25); scene.add(hemi);
-    var dir = new THREE.DirectionalLight(0xd6ecff, 1.6); dir.position.set(6, 14, 12); scene.add(dir);
-    var fill = new THREE.DirectionalLight(0x3f86c4, 0.75); fill.position.set(-9, 7, -3); scene.add(fill);
-
-    var floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 19), matFloor);
-    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 2.5); scene.add(floor);
-
-    var grid = new THREE.GridHelper(17, 17, 0x2a6b90, 0x16334a);
-    grid.position.set(0, 0.012, 0.5);
-    grid.material.transparent = true; grid.material.opacity = 0.42; scene.add(grid);
-
-    box(matWall, 17, 4.8, 0.3, 0, 2.4, -6.4);
-
-    var neon = new THREE.MeshStandardMaterial({color:0x0a1626, emissive:0x2f9fd0, emissiveIntensity:1.4, toneMapped:false});
-    box(neon, 17, 0.07, 0.07, 0, 4.76, -6.24);
-    var skirt = new THREE.MeshStandardMaterial({color:0x0a1626, emissive:0x1d6f9a, emissiveIntensity:0.8, toneMapped:false});
-    box(skirt, 17, 0.04, 0.05, 0, 0.05, -6.22);
-
-    var panelCols = [0x3f6fa8, 0x2b7f6b, 0x7a5fa8, 0x2f6fa8];
-    for(var i = 0; i < 4; i++){
-      var mat = new THREE.MeshStandardMaterial({color:0x0b1726, emissive:panelCols[i], emissiveIntensity:0.55, toneMapped:false});
-      box(mat, 2.6, 0.9, 0.06, -6.0 + i * 4.0, 3.2, -6.2);
-    }
-  }
-
-  function buildDesks(){
-    var list = emps();
-    if(!list.length) list = FALLBACK;
-    list.forEach(function(e, idx){
-      var spot = SPOT[e.id] || [-6.4 + (idx % 5) * 3.2, idx < 5 ? -2.6 : 1.9];
-      var x = spot[0], z = spot[1];
-      var hex = colorOf(e.id);
-      var col = new THREE.Color(hex);
-      var g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
-
-      var shadow = new THREE.Mesh(new THREE.CircleGeometry(0.88, 24),
-        new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0.15}));
-      shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.02, 0.15); shadow.scale.set(1, 1.08, 1); g.add(shadow);
-
-      box(matDark, 0.08, 0.74, 0.9, -0.82, 0.37, 0, g);
-      box(matDark, 0.08, 0.74, 0.9,  0.82, 0.37, 0, g);
-      box(matDesk, 1.75, 0.09, 1.0, 0, 0.77, 0, g);
-
-      var edge = new THREE.MeshStandardMaterial({color:0x0d1a29, emissive:col, emissiveIntensity:0.9, toneMapped:false});
-      box(edge, 1.75, 0.035, 0.05, 0, 0.775, 0.49, g);
-
-      box(matDark, 0.1, 0.24, 0.1, 0, 0.92, -0.32, g);
-      var bezel = new THREE.MeshStandardMaterial({color:0x1d3854, roughness:0.4, metalness:0.45,
-        emissive:col, emissiveIntensity:0.18, toneMapped:false});
-      box(bezel, 1.12, 0.74, 0.07, 0, 1.36, -0.34, g);
-      var screenMat = new THREE.MeshStandardMaterial({color:0x05090f, emissive:col, emissiveIntensity:1.0, toneMapped:false});
-      var screen = box(screenMat, 1.0, 0.62, 0.02, 0, 1.36, -0.3, g);
-
-      var glowMat = new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:0.2,
-        blending:THREE.AdditiveBlending, depthWrite:false});
-      var glow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.7), glowMat);
-      glow.position.set(0, 1.36, -0.24); g.add(glow);
-
-      box(matDark, 0.52, 0.03, 0.17, 0, 0.83, 0.1, g);
-      box(matDark, 0.24, 0.02, 0.32, -0.55, 0.83, 0.06, g);
-
-      box(matChair, 0.56, 0.08, 0.5, 0, 0.44, 1.0, g);
-      box(matChair, 0.56, 0.5, 0.08, 0, 0.7, 1.2, g);
-      box(matDark, 0.08, 0.4, 0.08, 0, 0.22, 1.0, g);
-      box(matDark, 0.44, 0.04, 0.44, 0, 0.04, 1.0, g);
-
-      var hitMat = new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false});
-      var hit = box(hitMat, 2.1, 1.7, 1.8, 0, 0.75, 0.2, g);
-      hit.userData.id = e.id;
-
-      var label = document.createElement('button');
-      label.type = 'button';
-      label.className = 'label desk-label';
-      label.setAttribute('data-id', e.id);
-      $('labels').appendChild(label);
-
-      desks.push({id:e.id, emp:e, group:g, screen:screenMat, glow:glowMat, hit:hit, label:label, x:x, z:z});
-    });
-  }
-
-  function frame(){
-    var a = camera.aspect || 1;
-    camera.fov = a < 0.85 ? 50 : (a < 1.1 ? 46 : 42);
-    camera.updateProjectionMatrix();
-    var tw = a < 1 ? 13.9 : 17.6;
-    cam.fit = Math.max(tw / (2 * Math.tan(camera.fov * Math.PI / 360) * a), 11);
-  }
-  function radius(){ return clamp(cam.fit * cam.zoom, 8, 60); }
-
-  function applyCamera(){
-    var p = cam.phi, t = cam.theta, r = radius();
-    camera.position.set(
-      cam.target.x + r * Math.sin(p) * Math.sin(t),
-      cam.target.y + r * Math.cos(p),
-      cam.target.z + r * Math.sin(p) * Math.cos(t)
-    );
-    camera.lookAt(cam.target);
-  }
-
-  function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
-
-  function bindControls(canvas){
-    var ptrs = {}, drag = null, pinch = 0;
-    function dist2(){
-      var k = Object.keys(ptrs); if(k.length < 2) return 0;
-      var a = ptrs[k[0]], b = ptrs[k[1]];
-      return Math.hypot(a.x - b.x, a.y - b.y);
-    }
-    canvas.addEventListener('pointerdown', function(ev){
-      canvas.setPointerCapture(ev.pointerId);
-      ptrs[ev.pointerId] = {x:ev.clientX, y:ev.clientY};
-      if(Object.keys(ptrs).length === 1){
-        drag = {x:ev.clientX, y:ev.clientY, moved:0, t:performance.now()};
-        wrap.classList.add('dragging');
-      } else { pinch = dist2(); drag = null; }
-    });
-    canvas.addEventListener('pointermove', function(ev){
-      if(!ptrs[ev.pointerId]){ if(!drag) hoverAt(ev); return; }
-      ptrs[ev.pointerId] = {x:ev.clientX, y:ev.clientY};
-      if(Object.keys(ptrs).length >= 2 && pinch){
-        var d = dist2();
-        if(d > 0 && pinch > 0){ cam.zoom = clamp(cam.zoom * (pinch / d), 0.6, 1.9); }
-        pinch = d; return;
-      }
-      if(!drag) return;
-      var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
-      drag.x = ev.clientX; drag.y = ev.clientY;
-      drag.moved += Math.abs(dx) + Math.abs(dy);
-      cam.theta = clamp(cam.theta - dx * 0.0055, -1.0, 1.0);
-      cam.phi = clamp(cam.phi - dy * 0.004, 0.42, 1.28);
-      applyCamera();
-      if(drag.moved > 10) hideHint();
-    });
-    function up(ev){
-      var wasDrag = drag, n = Object.keys(ptrs).length;
-      delete ptrs[ev.pointerId];
-      if(n <= 1) pinch = 0;
-      if(!Object.keys(ptrs).length){ wrap.classList.remove('dragging'); }
-      if(wasDrag && wasDrag.moved < 9 && performance.now() - wasDrag.t < 600){
-        var id = pick(ev.clientX, ev.clientY);
-        if(id) openPanel(id);
-      }
-      drag = null;
-    }
-    canvas.addEventListener('pointerup', up);
-    canvas.addEventListener('pointercancel', function(ev){ delete ptrs[ev.pointerId]; drag = null; pinch = 0; wrap.classList.remove('dragging'); });
-    canvas.addEventListener('pointerleave', function(){ state.hover = null; });
-    canvas.addEventListener('wheel', function(ev){
-      ev.preventDefault();
-      cam.zoom = clamp(cam.zoom * (1 + ev.deltaY * 0.0012), 0.6, 1.9);
-      applyCamera(); hideHint();
-    }, {passive:false});
-  }
-
-  function pick(cx, cy){
-    var r = wrap.getBoundingClientRect();
-    var nx = ((cx - r.left) / r.width) * 2 - 1;
-    var ny = -((cy - r.top) / r.height) * 2 + 1;
-    ray.setFromCamera({x:nx, y:ny}, camera);
-    var hits = ray.intersectObjects(desks.map(function(d){ return d.hit; }), false);
-    return hits.length ? hits[0].object.userData.id : null;
-  }
-  function hoverAt(ev){
-    var id = pick(ev.clientX, ev.clientY);
-    state.hover = id;
-    wrap.style.cursor = id ? 'pointer' : 'grab';
-  }
-  var hintDone = false;
-  function hideHint(){ if(hintDone) return; hintDone = true; var h = $('hint'); if(h) h.classList.add('hide'); }
-
-  function resize(){
-    var w = wrap.clientWidth || 1, h = wrap.clientHeight || 1;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
-    frame(); applyCamera();
-  }
-
-  var v3 = null;
-  function tick(){
-    if(!v3) v3 = new THREE.Vector3();
-    var w = wrap.clientWidth, h = wrap.clientHeight;
-    for(var i = 0; i < desks.length; i++){
-      var d = desks[i];
-      var active = (state.hover === d.id) || (state.open === d.id);
-      var ty = active ? 0.16 : 0;
-      d.group.position.y += (ty - d.group.position.y) * 0.2;
-      var base = stOf(d.emp) === 'working' ? 1.5 : 0.95;
-      var ei = active ? 2.4 : base;
-      d.screen.emissiveIntensity += (ei - d.screen.emissiveIntensity) * 0.15;
-      d.glow.opacity += ((active ? 0.34 : 0.17) - d.glow.opacity) * 0.15;
-      v3.set(d.x, 2.0 + d.group.position.y, d.z).project(camera);
-      if(v3.z > 1){ d.label.style.display = 'none'; continue; }
-      d.label.style.display = '';
-      d.label.style.left = ((v3.x * 0.5 + 0.5) * w).toFixed(1) + 'px';
-      d.label.style.top = ((-v3.y * 0.5 + 0.5) * h).toFixed(1) + 'px';
-    }
-    renderer.render(scene, camera);
-  }
-
-  function render(){
-    var list = emps(), d = state.data;
-    $('company').textContent = d.company || 'مكتب الشركة';
-    $('tagline').textContent = d.tagline || '';
-    document.title = (d.company || 'مكتب الشركة') + ' — مباشر';
-    var working = list.filter(function(e){ return stOf(e) === 'working'; }).length;
-    $('working').textContent = 'شغالين دلوقتي: ' + working;
-    desks.forEach(function(dk){
-      var e = findEmp(dk.id); if(!e) return;
-      dk.emp = e;
-      var st = stOf(e);
-      dk.label.innerHTML = '<span class="n"><i class="st ' + st + '"></i>' + esc(e.name) + '</span>' +
-        '<span class="r">' + esc(e.role || '') + '</span>';
-      dk.label.setAttribute('aria-label', e.name + ' — ' + LABELS[st]);
-    });
-    $('sync').textContent = 'آخر مزامنة: ' + clock(state.lastSync);
-  }
-
-  loadThree(0).then(function(T){
-    boot(T);
-    load();
-    setInterval(load, REFRESH);
-    document.addEventListener('visibilitychange', function(){ if(!document.hidden) load(); });
-  }).catch(function(){
-    $('loading').textContent = 'مش قادر يحمّل مكتبة 3D من الإنترنت. جرّب تحديث الصفحة.';
+  document.addEventListener('click', function(ev){
+    var t = ev.target;
+    if(t.closest && t.closest('[data-close]')){ closePanel(); return; }
+    var hit = t.closest && t.closest('[data-id]');
+    if(hit){ openPanel(hit.getAttribute('data-id')); }
   });
+  document.addEventListener('keydown', function(ev){ if(ev.key === 'Escape') closePanel(); });
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) load(); });
+  var rz;
+  window.addEventListener('resize', function(){ clearTimeout(rz); rz = setTimeout(render, 200); });
+
+  load();
+  setInterval(load, REFRESH);
 })();
 </script>
-
 <div class="sheet" id="chatSheet" hidden>
   <div class="backdrop" data-chat-close></div>
   <div class="panel chat-panel" role="dialog" aria-modal="true" aria-labelledby="chatTitle">
@@ -618,7 +518,9 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
 <script>
 (function(){
   var DB = "https://company-office-a9003-default-rtdb.europe-west1.firebasedatabase.app";
+  var API_KEY = "AIzaSyDlETC1zBAD9dretQ2xHr3y5fmWvY3loww";
   var chat = {msgs:{}, started:false, streaming:false};
+  var auth = {token:null, exp:0, pending:null};
   var $ = function(id){ return document.getElementById(id); };
   function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -628,6 +530,27 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
     return d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});
   }
   function status(t){ var el=$('chatStatus'); if(el) el.textContent = t || ''; }
+
+  function signIn(){
+    return fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + API_KEY, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:'{"returnSecureToken":true}'
+    }).then(function(r){ return r.json(); }).then(function(d){
+      if(!d || !d.idToken) throw new Error((d && d.error && d.error.message) || 'sign-in failed');
+      auth.token = d.idToken;
+      auth.exp = Date.now() + (parseInt(d.expiresIn, 10) - 120) * 1000;
+      return auth.token;
+    });
+  }
+  function ensureAuth(){
+    if(auth.token && Date.now() < auth.exp) return Promise.resolve(auth.token);
+    if(auth.pending) return auth.pending;
+    auth.pending = signIn().then(function(t){ auth.pending = null; return t; },
+      function(e){ auth.pending = null; auth.token = null; throw e; });
+    return auth.pending;
+  }
+  function withAuth(url){
+    return url + (url.indexOf('?') < 0 ? '?' : '&') + 'auth=' + encodeURIComponent(auth.token || '');
+  }
 
   function renderChat(){
     var box = $('chatList'); if(!box) return;
@@ -684,7 +607,9 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
     if(chat.streaming) return;
     chat.streaming = true;
     var url = DB + '/messages.json?orderBy="$key"&limitToLast=50';
-    fetch(url, {headers:{'Accept':'text/event-stream'}, cache:'no-store'})
+    ensureAuth().then(function(){
+      return fetch(withAuth(url), {headers:{'Accept':'text/event-stream'}, cache:'no-store'});
+    })
       .then(function(res){
         if(!res.ok || !res.body) throw new Error('HTTP ' + res.status);
         var reader = res.body.getReader(), dec = new TextDecoder(), buf = '';
@@ -715,8 +640,9 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
   function start(){
     if(chat.started) return;
     chat.started = true;
-    status('بيكلّم السيرفر…');
-    fetch(DB + '/messages.json?orderBy="$key"&limitToLast=50', {cache:'no-store'})
+    status('بيوصّل بالسيرفر…');
+    ensureAuth()
+      .then(function(){ return fetch(withAuth(DB + '/messages.json?orderBy="$key"&limitToLast=50'), {cache:'no-store'}); })
       .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(d){ chat.msgs = d || {}; renderChat(); listen(); })
       .catch(function(e){ status('مش قادر يقرا الرسايل (' + e.message + ')'); chat.started = false; });
@@ -741,10 +667,12 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
     if(!text) return;
     var btn = $('chatSend');
     btn.disabled = true;
-    fetch(DB + '/messages.json', {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({author:'محمد', role:'user', body:text, created_at:new Date().toISOString()})
+    ensureAuth().then(function(){
+      return fetch(withAuth(DB + '/messages.json'), {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({author:'محمد', role:'user', body:text, created_at:new Date().toISOString()})
+      });
     })
       .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(){ inp.value = ''; status(''); })
