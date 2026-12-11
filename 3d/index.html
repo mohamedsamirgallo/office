@@ -169,7 +169,7 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
 .desk-label{cursor:pointer}
 @media(max-width:480px){.label{padding:1px 4px;border-radius:7px}.label .n{font-size:9px;gap:3px}.label .st{width:4px;height:4px}}
 @media(max-width:759px){
-  .scene3d{height:62dvh;min-height:370px}
+  .scene3d{height:calc(100dvh - 236px);min-height:420px}
 }
 
 @media(min-width:760px){
@@ -237,8 +237,8 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
 (function(){
   var REFRESH = 30000;
   var COLOR = {manager:'#ffd166',sales:'#4fe0ff',design:'#ff5cc8',dev:'#2bf07f',video:'#b78bff',content:'#ffa03c',accounts:'#57c7ff',marketing:'#ff5f6d',support:'#00d1b2',review:'#9bd45f'};
-  var SPOT = {manager:[-5.8,-2.7],sales:[-2.9,-2.7],design:[0,-2.7],dev:[2.9,-2.7],video:[5.8,-2.7],
-              content:[-5.8,1.7],accounts:[-2.9,1.7],marketing:[0,1.7],support:[2.9,1.7],review:[5.8,1.7]};
+  var SPOT = {manager:[-5.4,-2.7],sales:[-2.7,-2.7],design:[0,-2.7],dev:[2.7,-2.7],video:[5.4,-2.7],
+              content:[-5.4,1.7],accounts:[-2.7,1.7],marketing:[0,1.7],support:[2.7,1.7],review:[5.4,1.7]};
   var LABELS = {working:'شغال', idle:'فاضي', waiting:'مستني رد'};
   var MAP = {'working':'working','busy':'working','شغال':'working','فاضي':'idle','idle':'idle','free':'idle',
              'مستني رد':'waiting','waiting':'waiting','مستني':'waiting'};
@@ -384,11 +384,9 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
     grid.material.transparent = true; grid.material.opacity = 0.42; scene.add(grid);
 
     box(matWall, 17, 4.8, 0.3, 0, 2.4, -6.4);
-    box(matWall, 0.3, 4.8, 14, -8.6, 2.4, 0.5);
 
     var neon = new THREE.MeshStandardMaterial({color:0x0a1626, emissive:0x2f9fd0, emissiveIntensity:1.4, toneMapped:false});
     box(neon, 17, 0.07, 0.07, 0, 4.76, -6.24);
-    box(neon, 0.07, 0.07, 14, -8.44, 4.76, 0.5);
     var skirt = new THREE.MeshStandardMaterial({color:0x0a1626, emissive:0x1d6f9a, emissiveIntensity:0.8, toneMapped:false});
     box(skirt, 17, 0.04, 0.05, 0, 0.05, -6.22);
 
@@ -409,9 +407,9 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
       var col = new THREE.Color(hex);
       var g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
 
-      var shadow = new THREE.Mesh(new THREE.CircleGeometry(1.05, 24),
-        new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0.42}));
-      shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.02, 0.15); shadow.scale.set(1, 1.25, 1); g.add(shadow);
+      var shadow = new THREE.Mesh(new THREE.CircleGeometry(0.88, 24),
+        new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0.15}));
+      shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.02, 0.15); shadow.scale.set(1, 1.08, 1); g.add(shadow);
 
       box(matDark, 0.08, 0.74, 0.9, -0.82, 0.37, 0, g);
       box(matDark, 0.08, 0.74, 0.9,  0.82, 0.37, 0, g);
@@ -458,7 +456,7 @@ html.gate .topbar,html.gate main,html.gate .sheet{display:none!important}
     var a = camera.aspect || 1;
     camera.fov = a < 0.85 ? 50 : (a < 1.1 ? 46 : 42);
     camera.updateProjectionMatrix();
-    var tw = a < 1 ? 15.2 : 18.4;
+    var tw = a < 1 ? 13.9 : 17.6;
     cam.fit = Math.max(tw / (2 * Math.tan(camera.fov * Math.PI / 360) * a), 11);
   }
   function radius(){ return clamp(cam.fit * cam.zoom, 8, 60); }
