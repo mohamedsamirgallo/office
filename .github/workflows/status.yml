@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: office-status
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   sync:
@@ -56,7 +56,17 @@ jobs:
           git add status.txt status.json
           if git diff --cached --quiet; then
             echo "مفيش تغيير محتاج حفظ"
-          else
-            git commit -m "تحديث حالة المكتب"
-            git push
+            exit 0
           fi
+          git commit -m "تحديث حالة المكتب"
+          for i in 1 2 3; do
+            if git push; then
+              echo "اتدفع"
+              exit 0
+            fi
+            echo "الدفع اترفض، بيحاول يجيب آخر نسخة ويعيد (محاولة $i)"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
+            sleep 3
+          done
+          echo "الدفع فشل بعد ٣ محاولات"
+          exit 1
